@@ -97,7 +97,7 @@ button {
 
 .app-body {
   display: grid;
-  grid-template-columns: 260px 1fr 320px;
+  grid-template-columns: 200px 1fr 320px;
   flex: 1;
   min-height: 0;
   gap: 12px;
@@ -380,34 +380,24 @@ select {
 }
 
 .zone-slot--main {
-  width: 220px;
-  height: 220px;
+  width: 240px;
+  height: 240px;
 }
 
-.zone-slot--next {
-  width: 160px;
-  height: 160px;
-  right: 12%;
-  top: 18%;
+.zone-slot--step-back {
+  width: 200px;
+  height: 200px;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
 
-.zone-slot--left {
-  width: 180px;
-  height: 180px;
-  left: 22%;
-}
-
-.zone-slot--right {
-  width: 180px;
-  height: 180px;
-  right: 22%;
-}
-
-.zone-slot--ghost {
-  width: 140px;
-  height: 140px;
-  right: 16%;
-  bottom: 20%;
+.zone-slot--step-front {
+  width: 200px;
+  height: 200px;
+  top: 68%;
+  left: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .click-marker {

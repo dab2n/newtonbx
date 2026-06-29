@@ -32,10 +32,9 @@ const MOTION_EFFECTS = [
   { id: "fade", label: "Fade" },
 ];
 
-const GROUND_TYPES = [
-  { id: "stretch", label: "Stretch Type" },
-  { id: "step", label: "Step Type" },
-  { id: "prediction", label: "Prediction Type" },
+const FOOT_COUNTS = [
+  { id: 1, label: "1 Foot" },
+  { id: 2, label: "2 Feet" },
 ];
 
 const FLOOR_MATERIALS = [
@@ -63,12 +62,6 @@ const VIEW_MODE_INFO = {
       "First-person simulation of a wearable projector looking down at the floor, including blur, brightness loss and perspective.",
     question: "Can the user understand where to step within 1 second?",
   },
-};
-
-const GROUND_TYPE_INFO = {
-  stretch: "Two stable landing zones for left/right foot alignment, Hold-centric feedback.",
-  step: "One clear current step plus a faint preview of the next step, learning-mode style.",
-  prediction: "A single, small, low-opacity Ghost Cue hinting at the next step without distraction.",
 };
 
 const DEFAULT_STOPS = { c0: 0, c1: 35, c2: 72, c3: 100 };
@@ -110,7 +103,7 @@ function buildStepSequence(count) {
 /* Shape renderer                                                          */
 /* ---------------------------------------------------------------------- */
 
-function GroundShape({ shapeType, state, motion, gradient, durationMs, faint, small }) {
+function GroundShape({ shapeType, state, motion, gradient, durationMs, faint, small, replayKey }) {
   const className = [
     "ground-shape",
     `shape-${shapeType}`,
@@ -127,26 +120,27 @@ function GroundShape({ shapeType, state, motion, gradient, durationMs, faint, sm
   switch (shapeType) {
     case "ring":
       return (
-        <div className={className} style={style}>
+        <div key={replayKey} className={className} style={style}>
           <div className="ring-outer" />
           <div className="ring-inner" />
         </div>
       );
     case "capsule":
       return (
-        <div className={className} style={style}>
+        <div key={replayKey} className={className} style={style}>
           <div className="capsule-body" />
         </div>
       );
     case "ghost":
       return (
-        <div className={className} style={style}>
+        <div key={replayKey} className={className} style={style}>
           <div className="ghost-body" />
         </div>
       );
     case "footprint":
+      // viewBox is taller than wide so the footprint always renders vertically (toes up, heel down)
       return (
-        <div className={className} style={style}>
+        <div key={replayKey} className={className} style={style}>
           <svg viewBox="0 0 100 160" className="footprint-svg">
             <ellipse cx="50" cy="110" rx="28" ry="42" className="footprint-heel" />
             <circle cx="32" cy="34" r="11" className="footprint-toe" />
@@ -157,7 +151,7 @@ function GroundShape({ shapeType, state, motion, gradient, durationMs, faint, sm
       );
     case "trail":
       return (
-        <div className={className} style={style}>
+        <div key={replayKey} className={className} style={style}>
           <div className="trail-dot trail-dot-1" />
           <div className="trail-dot trail-dot-2" />
           <div className="trail-dot trail-dot-3" />
@@ -166,7 +160,7 @@ function GroundShape({ shapeType, state, motion, gradient, durationMs, faint, sm
     case "oval":
     default:
       return (
-        <div className={className} style={style}>
+        <div key={replayKey} className={className} style={style}>
           <div className="oval-body" />
         </div>
       );
@@ -183,7 +177,8 @@ export default function App() {
   const [uiState, setUiState] = useState("ready");
   const [motionEffect, setMotionEffect] = useState("pulse");
   const [motionSpeed, setMotionSpeed] = useState(1);
-  const [groundType, setGroundType] = useState("step");
+  const [footCount, setFootCount] = useState(1);
+  const [replayKey, setReplayKey] = useState(0);
 
   const [stops, setStops] = useState(DEFAULT_STOPS);
   const [direction, setDirection] = useState("90deg");
@@ -234,16 +229,23 @@ export default function App() {
     setStepIndex((i) => (i - 1 + sequence.length) % sequence.length);
   }, [sequence.length]);
 
+  /* always bump replayKey so the shape remounts and the state/motion animation replays,
+     even when the same state is triggered twice in a row */
+  const applyState = useCallback((next) => {
+    setUiState(next);
+    setReplayKey((k) => k + 1);
+  }, []);
+
   /* --- keyboard interaction --- */
   useEffect(() => {
     function handleKey(e) {
       if (e.code === "Space") {
         e.preventDefault();
-        setUiState("correct");
+        applyState("correct");
       } else if (e.key === "x" || e.key === "X") {
-        setUiState("missed");
+        applyState("missed");
       } else if (e.key === "h" || e.key === "H") {
-        setUiState("hold");
+        applyState("hold");
       } else if (e.key === "ArrowRight") {
         goNextStep();
       } else if (e.key === "ArrowLeft") {
@@ -252,7 +254,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [goNextStep, goPrevStep]);
+  }, [goNextStep, goPrevStep, applyState]);
 
   /* --- click-to-test interaction --- */
   function handleStageClick(e) {
@@ -267,7 +269,7 @@ export default function App() {
     const radius = Math.min(rect.width, rect.height) * 0.22;
 
     setMarker({ x, y });
-    setUiState(dist <= radius ? "correct" : "missed");
+    applyState(dist <= radius ? "correct" : "missed");
   }
 
   function handleReset() {
@@ -275,7 +277,8 @@ export default function App() {
     setUiState("ready");
     setMotionEffect("pulse");
     setMotionSpeed(1);
-    setGroundType("step");
+    setFootCount(1);
+    setReplayKey((k) => k + 1);
     setStops(DEFAULT_STOPS);
     setDirection("90deg");
     setFloorMaterial("light");
@@ -312,7 +315,7 @@ export default function App() {
       />
 
       <div className="app-body">
-        <LeftPanel viewMode={viewMode} groundType={groundType} />
+        <LeftPanel viewMode={viewMode} />
 
         <CenterPreview
           viewMode={viewMode}
@@ -320,7 +323,8 @@ export default function App() {
           uiState={uiState}
           motionEffect={motionEffect}
           motionDurationMs={motionDurationMs}
-          groundType={groundType}
+          footCount={footCount}
+          replayKey={replayKey}
           gradient={gradient}
           floorMaterial={floorMaterial}
           blur={blur}
@@ -349,13 +353,13 @@ export default function App() {
           shapeType={shapeType}
           setShapeType={setShapeType}
           uiState={uiState}
-          setUiState={setUiState}
+          setUiState={applyState}
           motionEffect={motionEffect}
           setMotionEffect={setMotionEffect}
           motionSpeed={motionSpeed}
           setMotionSpeed={setMotionSpeed}
-          groundType={groundType}
-          setGroundType={setGroundType}
+          footCount={footCount}
+          setFootCount={setFootCount}
           stops={stops}
           setStops={setStops}
           direction={direction}
@@ -423,22 +427,10 @@ function TopBar({ viewMode, setViewMode, onCopyGradient, onReset }) {
 /* Left Panel                                                               */
 /* ---------------------------------------------------------------------- */
 
-function LeftPanel({ viewMode, groundType }) {
+function LeftPanel({ viewMode }) {
   const info = VIEW_MODE_INFO[viewMode];
   return (
     <aside className="left-panel">
-      <Panel title="View Mode">
-        <div className="panel-heading">{info.title}</div>
-        <p className="panel-text">{info.description}</p>
-      </Panel>
-
-      <Panel title="Ground UI Type">
-        <div className="panel-heading">
-          {GROUND_TYPES.find((g) => g.id === groundType)?.label}
-        </div>
-        <p className="panel-text">{GROUND_TYPE_INFO[groundType]}</p>
-      </Panel>
-
       <Panel title="Test Question">
         <p className="panel-text panel-text--emphasis">{info.question}</p>
       </Panel>
@@ -467,7 +459,8 @@ function CenterPreview(props) {
     uiState,
     motionEffect,
     motionDurationMs,
-    groundType,
+    footCount,
+    replayKey,
     gradient,
     floorMaterial,
     blur,
@@ -502,46 +495,43 @@ function CenterPreview(props) {
   };
 
   const renderZones = () => {
-    const main = (
-      <div className="zone-slot zone-slot--main" key="main">
+    if (footCount === 2) {
+      return (
+        <>
+          <div className="zone-slot zone-slot--step-back">
+            <GroundShape
+              shapeType={shapeType}
+              state={uiState}
+              motion={motionEffect}
+              gradient={gradient}
+              durationMs={motionDurationMs}
+              replayKey={`back-${replayKey}`}
+            />
+          </div>
+          <div className="zone-slot zone-slot--step-front">
+            <GroundShape
+              shapeType={shapeType}
+              state={uiState}
+              motion={motionEffect}
+              gradient={gradient}
+              durationMs={motionDurationMs}
+              replayKey={`front-${replayKey}`}
+            />
+          </div>
+        </>
+      );
+    }
+
+    return (
+      <div className="zone-slot zone-slot--main">
         <GroundShape
           shapeType={shapeType}
           state={uiState}
           motion={motionEffect}
           gradient={gradient}
           durationMs={motionDurationMs}
+          replayKey={replayKey}
         />
-      </div>
-    );
-
-    if (groundType === "stretch") {
-      return (
-        <>
-          <div className="zone-slot zone-slot--left">
-            <GroundShape shapeType={shapeType} state={uiState} motion={motionEffect} gradient={gradient} durationMs={motionDurationMs} />
-          </div>
-          <div className="zone-slot zone-slot--right">
-            <GroundShape shapeType={shapeType} state={uiState} motion={motionEffect} gradient={gradient} durationMs={motionDurationMs} />
-          </div>
-        </>
-      );
-    }
-
-    if (groundType === "step") {
-      return (
-        <>
-          {main}
-          <div className="zone-slot zone-slot--next">
-            <GroundShape shapeType={shapeType} state="ready" motion="none" gradient={gradient} durationMs={motionDurationMs} faint />
-          </div>
-        </>
-      );
-    }
-
-    // prediction
-    return (
-      <div className="zone-slot zone-slot--ghost">
-        <GroundShape shapeType="ghost" state="ready" motion="fade" gradient={gradient} durationMs={motionDurationMs} faint small />
       </div>
     );
   };
@@ -686,7 +676,7 @@ function RightPanel(props) {
     uiState, setUiState,
     motionEffect, setMotionEffect,
     motionSpeed, setMotionSpeed,
-    groundType, setGroundType,
+    footCount, setFootCount,
     stops, setStops,
     direction, setDirection,
     gradient, onCopyGradient,
@@ -724,8 +714,9 @@ function RightPanel(props) {
         </label>
       </Panel>
 
-      <Panel title="Ground UI Type">
-        <SegmentedList options={GROUND_TYPES} value={groundType} onChange={setGroundType} />
+      <Panel title="Foot Count">
+        <SegmentedList options={FOOT_COUNTS} value={footCount} onChange={setFootCount} />
+        <p className="panel-text">Use 2 feet to test step-order guidance between a back and a front zone.</p>
       </Panel>
 
       <Panel title="Gradient Controls">
